@@ -1,0 +1,257 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  USER
+  ADMIN
+}
+
+enum OtpPurpose {
+  AUTH
+}
+
+enum ProductStatus {
+  DRAFT
+  ACTIVE
+  HIDDEN
+}
+
+enum OrderStatus {
+  VALIDATED
+  PURCHASING
+  PREPARING
+  SHIPPED_FROM_CHINA
+  ARRIVED_IN_SENEGAL
+  AT_RELAY_POINT
+  PICKED_UP
+  CANCELLED
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+  REFUNDED
+}
+
+enum ShipmentStatus {
+  PENDING
+  IN_TRANSIT
+  ARRIVED
+  AVAILABLE
+  RETRIEVED
+}
+
+enum NotificationChannel {
+  SMS
+  PUSH
+  EMAIL
+}
+
+enum NotificationStatus {
+  SENT
+  READ
+  FAILED
+}
+
+model User {
+  id             String        @id @default(cuid())
+  firstName      String
+  lastName       String
+  phone          String        @unique
+  email          String?       @unique
+  role           Role          @default(USER)
+  isActive       Boolean       @default(true)
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  otpChallenges  OtpChallenge[]
+  refreshTokens  RefreshToken[]
+  carts          Cart[]
+  orders         Order[]
+  notifications  Notification[]
+}
+
+model OtpChallenge {
+  id         String      @id @default(cuid())
+  phone      String
+  purpose    OtpPurpose  @default(AUTH)
+  codeHash   String
+  expiresAt  DateTime
+  attempts   Int         @default(0)
+  consumedAt DateTime?
+  createdAt  DateTime    @default(now())
+  userId     String?
+  user       User?       @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([phone, purpose, createdAt])
+}
+
+model RefreshToken {
+  id         String   @id @default(cuid())
+  tokenHash  String
+  expiresAt  DateTime
+  revokedAt  DateTime?
+  createdAt  DateTime @default(now())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Category {
+  id         String        @id @default(cuid())
+  name       String        @unique
+  slug       String        @unique
+  isActive   Boolean       @default(true)
+  createdAt  DateTime      @default(now())
+  updatedAt  DateTime      @updatedAt
+  products   Product[]
+}
+
+model Product {
+  id                String         @id @default(cuid())
+  name              String
+  slug              String         @unique
+  description       String
+  priceAmount       Int
+  deliveryFeeAmount Int            @default(0)
+  deliveryDays      Int
+  status            ProductStatus  @default(DRAFT)
+  isAvailable       Boolean        @default(true)
+  categoryId        String
+  category          Category       @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  images            ProductImage[]
+  cartItems         CartItem[]
+  orderItems        OrderItem[]
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+}
+
+model ProductImage {
+  id        String   @id @default(cuid())
+  url       String
+  position  Int      @default(0)
+  productId String
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([productId])
+}
+
+model Cart {
+  id        String     @id @default(cuid())
+  userId    String     @unique
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items     CartItem[]
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+}
+
+model CartItem {
+  id         String   @id @default(cuid())
+  cartId     String
+  productId  String
+  quantity   Int      @default(1)
+  unitAmount Int
+  cart       Cart     @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  product    Product  @relation(fields: [productId], references: [id], onDelete: Restrict)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@unique([cartId, productId])
+}
+
+model RelayPoint {
+  id         String    @id @default(cuid())
+  name       String
+  city       String
+  address    String
+  phone      String
+  isActive   Boolean   @default(true)
+  orders     Order[]
+  shipments  Shipment[]
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+}
+
+model Order {
+  id                String        @id @default(cuid())
+  userId            String
+  relayPointId      String?
+  status            OrderStatus   @default(VALIDATED)
+  totalAmount       Int
+  deliveryFeeAmount Int           @default(0)
+  note              String?
+  user              User          @relation(fields: [userId], references: [id], onDelete: Restrict)
+  relayPoint        RelayPoint?   @relation(fields: [relayPointId], references: [id], onDelete: SetNull)
+  items             OrderItem[]
+  payments          Payment[]
+  shipment          Shipment?
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  @@index([userId, status])
+}
+
+model OrderItem {
+  id            String   @id @default(cuid())
+  orderId       String
+  productId     String?
+  productName   String
+  unitAmount    Int
+  quantity      Int
+  totalAmount   Int
+  order         Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product       Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
+
+  @@index([orderId])
+}
+
+model Payment {
+  id          String        @id @default(cuid())
+  orderId     String
+  provider    String
+  reference   String        @unique
+  status      PaymentStatus @default(PENDING)
+  amount      Int
+  meta        Json?
+  order       Order         @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+}
+
+model Shipment {
+  id            String         @id @default(cuid())
+  orderId       String         @unique
+  relayPointId  String?
+  status        ShipmentStatus @default(PENDING)
+  trackingCode  String         @unique
+  shippedAt     DateTime?
+  arrivedAt     DateTime?
+  retrievedAt   DateTime?
+  order         Order          @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  relayPoint    RelayPoint?    @relation(fields: [relayPointId], references: [id], onDelete: SetNull)
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+}
+
+model Notification {
+  id         String               @id @default(cuid())
+  userId     String?
+  title      String
+  body       String
+  channel    NotificationChannel  @default(SMS)
+  status     NotificationStatus   @default(SENT)
+  metadata   Json?
+  readAt     DateTime?
+  createdAt  DateTime             @default(now())
+  updatedAt  DateTime             @updatedAt
+  user       User?                @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId, status])
+}

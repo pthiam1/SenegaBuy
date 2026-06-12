@@ -1,0 +1,7 @@
+export enum ShipmentStatus {
+  PENDING = 'PENDING',
+  IN_TRANSIT = 'IN_TRANSIT',
+  ARRIVED = 'ARRIVED',
+  AVAILABLE = 'AVAILABLE',
+  RETRIEVED = 'RETRIEVED',
+}

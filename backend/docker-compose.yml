@@ -1,0 +1,35 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: senegabuy
+      POSTGRES_USER: root
+      POSTGRES_PASSWORD: Xwamb97@
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+
+  api:
+    build: .
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql://root:Xwamb97%40@db:5432/senegabuy?schema=public
+      REDIS_URL: redis://redis:6379
+    restart: on-failure
+    depends_on:
+      - db
+      - redis
+    ports:
+      - "6000:6000"
+    entrypoint: []
+    command: ["/bin/sh", "-lc", "npx prisma db push --skip-generate && node -r ts-node/register prisma/seed.ts && exec node dist/src/main.js"]
+
+volumes:
+  postgres_data:
